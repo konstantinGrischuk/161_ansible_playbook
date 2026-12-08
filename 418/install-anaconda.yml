@@ -66,11 +66,28 @@
         - installer_stat.stat.exists
       ignore_unreachable: true
 
-    - name: Set read and execute permissions for all domain users
-      ansible.builtin.file:
-        path: "{{ install_dir }}"
-        mode: "a+rX"
+- name: Configure global profile and bashrc for all users
+      ansible.builtin.copy:
+        dest: "{{ item }}"
+        mode: "0644"
+        content: |
+          export PATH="/opt/anaconda3/bin:$PATH"
+          if [ -f "/opt/anaconda3/etc/profile.d/conda.sh" ]; then
+              . "/opt/anaconda3/etc/profile.d/conda.sh"
+          fi
+          export CONDA_PKGS_DIRS="/tmp/conda_pkgs_$USER"
+      loop:
+        - /etc/profile.d/anaconda.sh
+        - /etc/bashrc.d/anaconda.sh
+      ignore_unreachable: true
+    # ====================================
+
+    - name: Find Anaconda Navigator icon path
+      ansible.builtin.find:
+        paths: "{{ install_dir }}/lib"
+        patterns: "anaconda-icon-256x256.png"
         recurse: true
+      register: icon_find
       ignore_unreachable: true
 
     - name: Configure global profile for domain users (/etc/profile.d/anaconda.sh)
