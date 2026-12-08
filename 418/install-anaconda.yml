@@ -1,0 +1,122 @@
+---
+- name: Install Anaconda3 to /opt on group 403 PCs
+  hosts: "418"
+  become: true
+  gather_facts: false
+
+  vars:
+    # Укажите точный путь к установщику на примонтированной NFS-шаре клиентских ПК:
+    installer_path: "/storage/soft/Anaconda3-2026.07-1-Linux-x86_64.sh"
+    install_dir: "/opt/anaconda3"
+
+    proxy_url: "http://10.0.2.52:3128"
+    proxy_env:
+      http_proxy: "{{ proxy_url }}"
+      https_proxy: "{{ proxy_url }}"
+      ftp_proxy: "{{ proxy_url }}"
+      HTTP_PROXY: "{{ proxy_url }}"
+      HTTPS_PROXY: "{{ proxy_url }}"
+      FTP_PROXY: "{{ proxy_url }}"
+      no_proxy: "localhost,127.0.0.1,.local,10.0.0.0/8,.licey.loc"
+      NO_PROXY: "localhost,127.0.0.1,.local,10.0.0.0/8,.licey.loc"
+
+  tasks:
+    - name: Update APT cache safely
+      community.general.apt_rpm:
+        update_cache: true
+      environment: "{{ proxy_env }}"
+      register: apt_update
+      retries: 3
+      delay: 10
+      until: apt_update is success
+      ignore_unreachable: true
+
+    - name: Install GUI dependencies for Anaconda Navigator
+      community.general.apt_rpm:
+        pkg:
+          - libGL
+          - libEGL
+          - libXrandr
+          - libXScrnSaver
+          - libXcursor
+          - libXcomposite
+          - libalsa
+          - libXi
+          - libXtst
+        state: present
+      environment: "{{ proxy_env }}"
+      register: deps_result
+      ignore_unreachable: true
+      failed_when:
+        - deps_result.failed
+        - "'E: Установка завершена неудачно' in deps_result.msg or 'E: Unable to fetch some archives' in deps_result.msg or deps_result.msg == ''"
+
+    - name: Check if Anaconda installer exists on NFS share
+      ansible.builtin.stat:
+        path: "{{ installer_path }}"
+      register: installer_stat
+      ignore_unreachable: true
+
+    - name: Install Anaconda3 silently to /opt/anaconda3
+      ansible.builtin.command:
+        cmd: "bash {{ installer_path }} -b -p {{ install_dir }}"
+        creates: "{{ install_dir }}/bin/conda"
+      when:
+        - installer_stat.stat is defined
+        - installer_stat.stat.exists
+      ignore_unreachable: true
+
+    - name: Set read and execute permissions for all domain users
+      ansible.builtin.file:
+        path: "{{ install_dir }}"
+        mode: "a+rX"
+        recurse: true
+      ignore_unreachable: true
+
+    - name: Configure global profile for domain users (/etc/profile.d/anaconda.sh)
+      ansible.builtin.copy:
+        dest: /etc/profile.d/anaconda.sh
+        mode: "0644"
+        content: |
+          if [ -f "{{ install_dir }}/etc/profile.d/conda.sh" ]; then
+              . "{{ install_dir }}/etc/profile.d/conda.sh"
+          fi
+          export CONDA_PKGS_DIRS="/tmp/conda_pkgs_$USER"
+      ignore_unreachable: true
+
+    - name: Find Anaconda Navigator icon path
+      ansible.builtin.find:
+        paths: "{{ install_dir }}/lib"
+        patterns: "anaconda-icon-256x256.png"
+        recurse: true
+      register: icon_find
+      ignore_unreachable: true
+
+    - name: Create global desktop entry for Anaconda Navigator
+      ansible.builtin.copy:
+        dest: /usr/share/applications/anaconda-navigator.desktop
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Name=Anaconda Navigator
+          Comment=Python Data Science Platform
+          Exec={{ install_dir }}/bin/anaconda-navigator
+          Icon={{ icon_find.files[0].path if (icon_find.files is defined and icon_find.files | length > 0) else 'utilities-terminal' }}
+          Terminal=false
+          Type=Application
+          Categories=Development;Education;Science;
+      ignore_unreachable: true
+
+    - name: Query installed Conda version
+      ansible.builtin.command:
+        cmd: "{{ install_dir }}/bin/conda --version"
+      register: conda_ver
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+
+    - name: Report Anaconda version per host
+      ansible.builtin.debug:
+        msg: >-
+          pc={{ inventory_hostname }}
+          anaconda={{ conda_ver.stdout if (conda_ver.rc is defined and conda_ver.rc == 0) else 'NOT INSTALLED/UNREACHABLE' }}
