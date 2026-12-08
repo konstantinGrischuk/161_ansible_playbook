@@ -1,12 +1,12 @@
 ---
-- name: Install Anaconda3 to /opt on group 403 PCs
+- name: Install Anaconda3 to /opt on group 
   hosts: "418"
   become: true
   gather_facts: false
 
   vars:
     # Укажите точный путь к установщику на примонтированной NFS-шаре клиентских ПК:
-    installer_path: "/storage/soft/Anaconda3-2026.07-1-Linux-x86_64.sh"
+    installer_path: "/mnt/soft/Anaconda3-2026.07-1-Linux-x86_64.sh"
     install_dir: "/opt/anaconda3"
 
     proxy_url: "http://10.0.2.52:3128"
