@@ -59,7 +59,7 @@
 
     - name: Install Anaconda3 silently to /opt/anaconda3
       ansible.builtin.command:
-        cmd: "bash {{ installer_path }} -b -p {{ install_dir }}"
+        cmd: "bash {{ installer_path }} -b -u -p {{ install_dir }}"
         creates: "{{ install_dir }}/bin/conda"
       when:
         - installer_stat.stat is defined
