@@ -66,7 +66,7 @@
         - installer_stat.stat.exists
       ignore_unreachable: true
 
-- name: Configure global profile and bashrc for all users
+    - name: Configure global profile and bashrc for all users
       ansible.builtin.copy:
         dest: "{{ item }}"
         mode: "0644"
